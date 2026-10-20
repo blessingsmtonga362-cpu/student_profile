@@ -20,6 +20,7 @@ import { PrimaryEducationDto } from '../dto/education/primary-education.dto';
 import { SecondaryEducationDto } from '../dto/education/secondary-education.dto';
 import { TertiaryEducationDto } from '../dto/education/tertiary-education.dto';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 //import { RolesGuard } from '../../auth/guards/roles.guard';
 //import { Roles } from '../../auth/decorators/roles.decorator';
 import { FileService } from '../../file/file.service';
@@ -27,6 +28,7 @@ import { EducationLevel } from '../entities/education.entity';
 
 @Controller('education')
 @UseGuards(AuthGuard) //i hv removed roles
+@Authenticate({ verifiedEmail: true })
 export class EducationController {
   constructor(
     private readonly educationService: EducationService,

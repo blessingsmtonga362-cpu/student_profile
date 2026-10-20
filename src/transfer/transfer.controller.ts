@@ -6,15 +6,18 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles } from '../auth/role.decorator';
 import { Role } from '../auth/role.enum';
+import { RolesGuard } from '../auth/roles.guard';
 import { InitiateTransferDto } from './dto/transfer.dto';
 import { TransferService } from './transfer.service';
 
 @Controller('transfer')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
 @Roles(Role.Admin)
+@Authenticate({ verifiedEmail: true })
 export class TransferController {
   constructor(private readonly transferService: TransferService) {}
 

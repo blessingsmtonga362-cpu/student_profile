@@ -7,16 +7,19 @@ import {
   Patch,
   Req,
 } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { AdminService } from './admin.service';
 import { Role } from 'src/auth/role.enum';
 import { Roles } from 'src/auth/role.decorator';
 import { CreateAdminDto } from './dto/create-admin.dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { UseGuards } from '@nestjs/common';
 import { ProfileReviewStatus } from './enums/profile-review-status.enum';
 
 @Controller('admin')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Authenticate({ verifiedEmail: true })
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 

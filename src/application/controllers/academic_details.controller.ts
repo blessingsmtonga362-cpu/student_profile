@@ -18,10 +18,12 @@ import { AcademicDetailService } from '../services/academic_details.service';
 import { FileService } from '../../file/file.service';
 import { CreateAcademicDetailDto, UpdateAcademicDetailDto } from '../dto/create_academic_details.dto';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 //import { Roles } from '../../auth/decorators/roles.decorator';
 
 @Controller('academic-details')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class AcademicDetailController {
   constructor(
     private readonly academicDetailService: AcademicDetailService,

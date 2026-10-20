@@ -11,10 +11,12 @@ import {
 } from '@nestjs/common';
 import { StudentNotificationService } from '../service/studentNotification.service';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 import { NotificationQueryDto } from '../dto/studentNotification.dto';
 
 @Controller('notifications')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class StudentNotificationController {
   constructor(
     private readonly notificationService: StudentNotificationService,

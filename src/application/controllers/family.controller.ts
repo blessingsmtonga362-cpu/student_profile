@@ -19,6 +19,7 @@ import { FamilyService } from '../services/family.service';
 import { FileService } from '../../file/file.service';
 import { CreateFamilyDto, UpdateFamilyDto } from '../dto/create_family.dto';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 //import { Roles } from '../../auth/decorators/roles.decorator';
 
 interface FamilyRequestUser {
@@ -35,6 +36,7 @@ interface FamilyRequest extends Request {
 
 @Controller('family')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class FamilyController {
   constructor(
     private readonly familyService: FamilyService,

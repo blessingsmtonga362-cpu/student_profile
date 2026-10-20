@@ -1,10 +1,12 @@
 import { Controller, Get, UseGuards, Req, NotFoundException } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { AuthGuard } from '../../auth/auth.guard';
 import { ApplicationSubmissionService } from '../services/application_submission.service';
 import { UserService } from '../../user/user.service';
 
 @Controller('student')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class StudentController {
   constructor(
     private readonly submissionService: ApplicationSubmissionService,

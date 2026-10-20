@@ -9,6 +9,7 @@ import { FileModule } from 'src/file/file.module';
 import { ReviewModule } from 'src/application/modules/review.module';
 import { UserModule } from 'src/user/user.module';
 import { RankingModule } from 'src/ranking/ranking.module';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Module({
   imports: [
@@ -19,7 +20,7 @@ import { RankingModule } from 'src/ranking/ranking.module';
     RankingModule,
   ],
   controllers: [SponsorController],
-  providers: [SponsorService],
+  providers: [SponsorService, RolesGuard],
   exports: [SponsorService],
 })
 export class SponsorModule {}

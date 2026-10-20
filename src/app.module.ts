@@ -15,6 +15,7 @@ import { SponsorModule } from './sponsor/sponsor.module';
 import { RankingModule } from './ranking/ranking.module';
 import { PaychanguModule } from './paychangu/paychangu.module';
 import { TransferModule } from './transfer/transfer.module';
+import { AuthenticationModule } from '@nestjs/authentication';
 
 // Only check for .env file in development, not in production
 const isProduction = process.env.NODE_ENV === 'production';
@@ -34,6 +35,8 @@ function validateEnv(config: Record<string, string | undefined>) {
     'DB_PASSWORD',
     'DB_NAME',
     'JWT_SECRET',
+    'FRONTEND_URL',
+    ...(isProduction ? ['ADMIN_EMAIL', 'ADMIN_PASSWORD'] : []),
   ] as const;
 
   const missingVars = requiredVars.filter((key) => {
@@ -45,6 +48,18 @@ function validateEnv(config: Record<string, string | undefined>) {
     throw new Error(
       `Missing required environment variables: ${missingVars.join(', ')}. Check your .env file or Render environment variables.`,
     );
+  }
+
+  if (Buffer.byteLength(config.JWT_SECRET ?? '', 'utf8') < 32) {
+    throw new Error(
+      'JWT_SECRET must be at least 32 bytes for HS256 token signing.',
+    );
+  }
+
+  try {
+    new URL(config.FRONTEND_URL!);
+  } catch {
+    throw new Error('FRONTEND_URL must be a valid absolute URL.');
   }
 
   const dbPort = Number(config.DB_PORT);
@@ -80,6 +95,24 @@ function validateEnv(config: Record<string, string | undefined>) {
         logging: configService.get<string>('DB_LOGGING', 'false') === 'true',
         ssl: isProduction ? { rejectUnauthorized: false } : false, // Add SSL for Neon in production
       }),
+    }),
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        accessToken: {
+          key: configService.getOrThrow<string>('JWT_SECRET'),
+          ttl: '7d',
+        },
+        refreshToken: false,
+        emailVerification: {
+          url: new URL(
+            '/verify-email',
+            configService.getOrThrow<string>('FRONTEND_URL'),
+          ).toString(),
+          ttl: '24h',
+        },
+      }),
+      globalGuard: false,
     }),
     UserModule,
     AuthModule,

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -9,13 +10,20 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import {
+  Authenticate,
+  CurrentUser,
+  EmailVerificationService,
+  Public,
+} from '@nestjs/authentication';
 import { AuthService } from './auth.service';
 import { OtpService } from './otp.service';
 import { AuthGuard } from './auth.guard';
-import { Public } from './metadata';
 import { UserService } from '../user/user.service';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { SendOtpDto, VerifyOtpDto } from './dto/otp.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
+import type { AuthenticatedUser } from './authentication.types';
 
 @Controller('auth')
 export class AuthController {
@@ -23,6 +31,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
     private readonly userService: UserService,
+    private readonly emailVerificationService: EmailVerificationService,
   ) {}
 
   @Public()
@@ -32,23 +41,28 @@ export class AuthController {
   }
 
   @Public()
-  @Post('verify-otp')
+  @Post('email/verify')
   @HttpCode(HttpStatus.OK)
-  async verifyOtp(@Body() body: { email: string; otp: string }) {
-    if (!body?.email || !body?.otp) {
-      throw new BadRequestException('Email and OTP are required');
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    const verified = await this.emailVerificationService.verify(dto.token);
+    if (!verified) {
+      throw new BadRequestException('Invalid or expired verification link');
     }
-    return this.userService.verifyOtp(body.email, body.otp);
+    return { success: true, email: verified.email, emailVerified: true };
   }
 
-  @Public()
-  @Post('resend-otp')
-  @HttpCode(HttpStatus.OK)
-  async resendOtp(@Body() body: { email: string }) {
-    if (!body?.email) {
-      throw new BadRequestException('Email is required');
+  @Post('email/verification')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.ACCEPTED)
+  async resendVerification(@CurrentUser() user: AuthenticatedUser) {
+    if (user.emailVerified) {
+      throw new ConflictException('Email address already verified');
     }
-    return this.userService.resendOtp(body.email);
+    await this.emailVerificationService.send({
+      id: user.id,
+      email: user.email,
+    });
+    return { success: true, message: 'Verification link sent if eligible.' };
   }
 
   @Public()
@@ -59,9 +73,10 @@ export class AuthController {
   }
 
   @UseGuards(AuthGuard)
+  @Authenticate({ verifiedEmail: true })
   @Get('profile')
-  getProfile(@Request() req) {
-    return req.user;
+  getProfile(@CurrentUser() user: AuthenticatedUser) {
+    return user;
   }
 
   /**

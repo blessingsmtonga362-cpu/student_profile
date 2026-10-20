@@ -15,6 +15,7 @@ import { VerificationLog } from '../application/entities/verification-log.entity
 import { ProfileData } from '../application/entities/profile_data';
 import { RankingCriteriaTemplate } from './entities/ranking-criteria-template.entity';
 import { RankingCriteriaService } from './services/ranking-criteria.service';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { RankingCriteriaService } from './services/ranking-criteria.service';
   controllers: [RankingController],
   providers: [
     RankingService,
+    RolesGuard,
     AcademicPerformanceService,
     EducationBackgroundService,
     FamilyBackgroundService,

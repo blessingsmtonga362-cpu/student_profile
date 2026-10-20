@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { JwtService } from '@nestjs/jwt';
+import { TokenService } from '@nestjs/authentication';
 import { AuthService } from './auth.service';
 import { UserService } from '../user/user.service';
 
@@ -15,7 +15,7 @@ describe('AuthService', () => {
           useValue: {},
         },
         {
-          provide: JwtService,
+          provide: TokenService,
           useValue: {},
         },
       ],

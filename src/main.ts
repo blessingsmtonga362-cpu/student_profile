@@ -25,7 +25,10 @@ async function bootstrap() {
     // Force email service to verify connection
     await emailService; // Reference to ensure it's fully initialized
   } catch (error) {
-    console.error('❌ Failed to initialize EmailService:', error.message);
+    console.error(
+      '❌ Failed to initialize EmailService:',
+      error instanceof Error ? error.message : error,
+    );
   }
   
   app.useGlobalPipes(

@@ -1,7 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { Roles } from '../auth/role.decorator';
 import { Role } from '../auth/role.enum';
 import { Public } from '../auth/metadata';
+import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { SaveRankingCriteriaTemplateDto } from './dto/ranking-criteria.dto';
 import {
   AdminDashboardPaginatedDto,
@@ -21,6 +24,8 @@ import { RankingCriteriaService } from './services/ranking-criteria.service';
 import { RankingService } from './ranking.service';
 
 @Controller('ranking')
+@UseGuards(AuthGuard, RolesGuard)
+@Authenticate({ verifiedEmail: true })
 export class RankingController {
   constructor(
     private readonly rankingService: RankingService,

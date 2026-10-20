@@ -96,3 +96,30 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Email verification deployment
+
+Registration uses single-use email verification links. Set `FRONTEND_URL` to the
+frontend's public origin (for example, `https://your-frontend.example`) and
+`JWT_SECRET` to a unique secret of at least 32 bytes. Configure the SMTP
+variables in Render as well; registration will fail explicitly if email
+delivery is unavailable.
+Production startup also requires explicit `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+values. The sample user is seeded only when all five `USER_*` values are set;
+leave all of them empty to disable that optional seed.
+
+Before deploying with `DB_SYNC=false`, apply
+[`migrations/1792200000000-create-authentication-email-token-table.sql`](./migrations/1792200000000-create-authentication-email-token-table.sql)
+to the production PostgreSQL database. The frontend and backend must be
+deployed as a matching release:
+
+- `POST /auth/register` creates a pending account and sends the email link.
+- The link opens the frontend at `/verify-email?token=...`; the user must press
+  **Confirm email address** to submit the token to `POST /auth/email/verify`.
+- An unverified user can sign in only to request a fresh link via
+  `POST /auth/email/verification`; protected portal features remain unavailable
+  until verification succeeds.
+
+For the frontend deployment, set `NEXT_PUBLIC_API_URL` to the backend's public
+origin and rebuild the frontend. After both services are deployed, test a new
+registration end-to-end using an inbox that you can access.

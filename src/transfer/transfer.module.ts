@@ -7,6 +7,7 @@ import { TransferController } from './transfer.controller';
 import { TransferService } from './transfer.service';
 import { NotificationModule } from '../notification/module/notification.module';
 import { SponsorAllocation } from '../sponsor/entities/sponsor-allocation.entity';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Module({
   imports: [
@@ -16,7 +17,7 @@ import { SponsorAllocation } from '../sponsor/entities/sponsor-allocation.entity
     forwardRef(() => NotificationModule),
   ],
   controllers: [TransferController],
-  providers: [TransferService],
+  providers: [TransferService, RolesGuard],
   exports: [TransferService],
 })
 export class TransferModule {}

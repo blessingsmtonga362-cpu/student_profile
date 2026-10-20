@@ -43,9 +43,9 @@ export class EmailService {
   // Generic method to send any email
   async sendEmail(options: EmailOptions): Promise<{ success: boolean; messageId?: string }> {
     if (!this.transporter) {
-      // Fallback to console logging if email not configured
-      this.logEmailToConsole(options);
-      return { success: true }; // Consider as success for development
+      throw new ServiceUnavailableException(
+        'Email delivery is not configured. Please contact support.',
+      );
     }
 
     try {
@@ -70,15 +70,13 @@ export class EmailService {
     }
   }
 
-  // Send OTP verification email
-  async sendOtpEmail(to: string, name: string, otp: string) {
-    if (!this.transporter) {
-      throw new ServiceUnavailableException(
-        'Email delivery is not configured. Please contact support.',
-      );
-    }
-
+  async sendEmailVerification(
+    to: string,
+    name: string,
+    url: string,
+  ): Promise<void> {
     const safeName = this.escapeHtml(name);
+    const safeUrl = this.escapeHtml(url);
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #1e3a5f; padding: 20px; text-align: center;">
@@ -86,20 +84,21 @@ export class EmailService {
         </div>
         <div style="padding: 30px; border: 1px solid #e0e0e0; border-top: none;">
           <h2>Welcome, ${safeName}!</h2>
-          <p>Use the following verification code to complete your registration:</p>
-          <div style="text-align: center; margin: 30px 0;">
-            <div style="font-size: 32px; font-weight: bold; letter-spacing: 10px; background: #f3f4f6; padding: 15px; border-radius: 10px;">
-              ${otp}
-            </div>
-          </div>
-          <p><strong>⏰ This code will expire in 10 minutes.</strong></p>
+          <p>Confirm your email address to finish setting up your account:</p>
+          <p><a href="${safeUrl}">Verify my email address</a></p>
+          <p>This link expires in 24 hours and can only be used once.</p>
           <hr style="margin: 20px 0;">
           <p style="color: #6b7280; font-size: 12px;">This is an automated message, please do not reply.</p>
         </div>
       </div>
     `;
 
-    return this.sendEmail({ to, subject: 'Your Verification Code - Mthandizi Student Portal', html });
+    await this.sendEmail({
+      to,
+      subject: 'Verify your email - Mthandizi Student Portal',
+      html,
+      text: `Welcome, ${name}! Verify your email by visiting: ${url}`,
+    });
   }
 
   /** Send an application verification code and fail when SMTP is unavailable. */
@@ -276,13 +275,6 @@ export class EmailService {
       subject: `Application ${status.toUpperCase()} - Mthandizi`, 
       html 
     });
-  }
-
-  // Do not log email bodies because OTP messages contain sensitive codes.
-  private logEmailToConsole(options: EmailOptions): void {
-    this.logger.warn(
-      `Email suppressed because SMTP is not configured: ${options.subject} -> ${options.to}`,
-    );
   }
 
   // Helper method to strip HTML tags for plain text version

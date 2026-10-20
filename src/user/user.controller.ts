@@ -1,38 +1,31 @@
-import { Body, Controller, Get, Post, BadRequestException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { UserService } from './user.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { Public } from '../auth/metadata';
 import { Role } from '../auth/role.enum';
 import { Roles } from '../auth/role.decorator';
+import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('user')
+@UseGuards(AuthGuard, RolesGuard)
 export class UserController {
   constructor(private readonly userService: UserService) {}
-  
+
   @Public()
   @Post('register')
   async register(@Body() createUserDto: CreateUserDto) {
-    return await this.userService.register(createUserDto);
+    return this.userService.register(createUserDto);
   }
 
-  @Public()
-  @Post('verify-otp')
-  async verifyOtp(@Body() body: { email: string; otp: string }) {
-    if (!body?.email || !body?.otp) {
-      throw new BadRequestException('Email and OTP are required');
-    }
-    return await this.userService.verifyOtp(body.email, body.otp);
-  }
-
-  @Public()
-  @Post('resend-otp')
-  async resendOtp(@Body() body: { email: string }) {
-    if (!body.email) {
-      throw new BadRequestException('Email is required');
-    }
-    return await this.userService.resendOtp(body.email);
-  }
-  
+  @Authenticate({ verifiedEmail: true })
   @Roles(Role.Admin)
   @Get('profile')
   findAll() {

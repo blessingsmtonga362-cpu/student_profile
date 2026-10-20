@@ -9,10 +9,11 @@ import { RankingModule } from 'src/ranking/ranking.module';
 import { UserModule } from 'src/user/user.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Module({
   controllers: [AdminController],
-  providers: [AdminService],
+  providers: [AdminService, RolesGuard],
   imports: [
     TypeOrmModule.forFeature([
       ProfileData,

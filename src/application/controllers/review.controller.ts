@@ -11,6 +11,7 @@ import {
   BadRequestException,
   NotFoundException
 } from '@nestjs/common';
+import { Authenticate } from '@nestjs/authentication';
 import { AuthGuard } from '../../auth/auth.guard';
 import { PersonalDetailService } from '../services/personal_details.service';
 import { FamilyService } from '../services/family.service';
@@ -25,6 +26,7 @@ import { ApplicationSubmissionService } from '../services/application_submission
 
 @Controller('review')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class ReviewController {
   constructor(
     private readonly personalDetailService: PersonalDetailService,

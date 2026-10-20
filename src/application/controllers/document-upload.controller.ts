@@ -10,11 +10,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 import { FileService } from '../../file/file.service';
 import { DocumentVerificationService } from '../../file/document-verification.service';
 
 @Controller('documents')
 @UseGuards(AuthGuard)
+@Authenticate({ verifiedEmail: true })
 export class DocumentUploadController {
   constructor(
     private readonly fileService: FileService,

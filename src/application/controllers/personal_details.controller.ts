@@ -23,6 +23,7 @@ import {
   UpdatePaymentDetailsDto,
 } from '../dto/create_personal_details.dto';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Authenticate } from '@nestjs/authentication';
 //import { RolesGuard } from '../../auth/guards/roles.guard';
 //import { Roles } from '../../auth/decorators/roles.decorator';
 
@@ -40,6 +41,7 @@ interface PersonalDetailsRequest extends Request {
 
 @Controller('personal-details')
 @UseGuards(AuthGuard) //i hv removed roles.guard
+@Authenticate({ verifiedEmail: true })
 export class PersonalDetailController {
   constructor(
     private readonly personalDetailService: PersonalDetailService,

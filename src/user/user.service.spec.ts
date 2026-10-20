@@ -4,11 +4,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  EmailVerificationService,
+  TokenService,
+} from '@nestjs/authentication';
 import { Test, TestingModule } from '@nestjs/testing';
-import { JwtService } from '@nestjs/jwt';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
-import { EmailService } from '../email/email.service';
 import { PersonalDetails } from '../application/entities/personal_details.entity';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
@@ -16,9 +19,12 @@ import { UserService } from './user.service';
 describe('UserService registration', () => {
   let service: UserService;
   let userRepository: jest.Mocked<
-    Pick<Repository<User>, 'findOneBy' | 'create' | 'save'>
+    Pick<Repository<User>, 'findOneBy' | 'create' | 'save' | 'update'>
   >;
-  let emailService: jest.Mocked<Pick<EmailService, 'sendOtpEmail'>>;
+  let emailVerificationService: jest.Mocked<
+    Pick<EmailVerificationService, 'send'>
+  >;
+  let tokenService: jest.Mocked<Pick<TokenService, 'issue'>>;
   const userConfig: Record<string, string> = {};
 
   beforeEach(async () => {
@@ -27,9 +33,13 @@ describe('UserService registration', () => {
       findOneBy: jest.fn(),
       create: jest.fn((user) => user as User),
       save: jest.fn(),
+      update: jest.fn(),
     };
-    emailService = {
-      sendOtpEmail: jest.fn(),
+    emailVerificationService = {
+      send: jest.fn(),
+    };
+    tokenService = {
+      issue: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -47,8 +57,11 @@ describe('UserService registration', () => {
           provide: ConfigService,
           useValue: { get: jest.fn((key: string) => userConfig[key]) },
         },
-        { provide: JwtService, useValue: { sign: jest.fn() } },
-        { provide: EmailService, useValue: emailService },
+        {
+          provide: EmailVerificationService,
+          useValue: emailVerificationService,
+        },
+        { provide: TokenService, useValue: tokenService },
       ],
     }).compile();
 
@@ -59,17 +72,18 @@ describe('UserService registration', () => {
     jest.restoreAllMocks();
   });
 
-  it('resends a code when registration is retried for an unverified account', async () => {
-    const pendingUser = {
-      email: 'student@example.com',
-      firstName: 'Student',
-      isEmailVerified: false,
-      otp: '123456',
-      otpExpiry: new Date(Date.now() + 60_000),
-    } as User;
-    userRepository.findOneBy.mockResolvedValue(pendingUser);
-    userRepository.save.mockResolvedValue(pendingUser);
-    emailService.sendOtpEmail.mockResolvedValue({});
+  it('creates an unverified account and sends a verification link', async () => {
+    userRepository.findOneBy.mockResolvedValue(null);
+    userRepository.save.mockImplementation((user) =>
+      Promise.resolve(user as User),
+    );
+    emailVerificationService.send.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    tokenService.issue.mockResolvedValue({
+      accessToken: 'signed-access-token',
+      expiresIn: 604_800,
+    });
 
     const result = await service.register({
       firstName: 'Student',
@@ -79,22 +93,24 @@ describe('UserService registration', () => {
     });
 
     expect(result.email).toBe('student@example.com');
-    expect(result.message).toContain('already in progress');
-    const sentOtp = emailService.sendOtpEmail.mock.calls[0][2];
-    expect(emailService.sendOtpEmail).toHaveBeenCalledWith(
-      'student@example.com',
-      'Student',
-      sentOtp,
-    );
-    expect(sentOtp).toMatch(/^\d{6}$/);
-    expect(userRepository.save).toHaveBeenCalledTimes(1);
-    expect(userRepository.save.mock.calls[0][0]).toMatchObject({
+    expect(result.access_token).toBe('signed-access-token');
+    expect(result.user.emailVerified).toBe(false);
+    expect(emailVerificationService.send).toHaveBeenCalledWith({
+      id: expect.any(String),
       email: 'student@example.com',
-      otp: sentOtp,
     });
+    const savedUser = userRepository.save.mock.calls[0][0] as User;
+    expect(savedUser.email).toBe('student@example.com');
+    expect(savedUser.isEmailVerified).toBe(false);
+    expect(savedUser.otp).toBeNull();
+    expect(await bcrypt.compare('Password1!', savedUser.password)).toBe(true);
+    expect(tokenService.issue).toHaveBeenCalledWith(
+      savedUser.id,
+      { method: 'password' },
+    );
   });
 
-  it('keeps verified accounts unavailable for duplicate registration', async () => {
+  it('does not permit registration for an already verified email', async () => {
     userRepository.findOneBy.mockResolvedValue({
       email: 'student@example.com',
       isEmailVerified: true,
@@ -109,32 +125,62 @@ describe('UserService registration', () => {
       }),
     ).rejects.toBeInstanceOf(ConflictException);
 
-    expect(emailService.sendOtpEmail).not.toHaveBeenCalled();
+    expect(emailVerificationService.send).not.toHaveBeenCalled();
   });
 
-  it('does not replace the current code when sending a replacement fails', async () => {
-    jest.spyOn(Logger.prototype, 'error').mockImplementation();
-    const oldExpiry = new Date(Date.now() + 60_000);
+  it('allows a pending registration retry only with its password', async () => {
     const pendingUser = {
+      id: 'student-id',
       email: 'student@example.com',
+      password: await bcrypt.hash('Password1!', 10),
       firstName: 'Student',
+      lastName: 'Example',
       isEmailVerified: false,
-      otp: '123456',
-      otpExpiry: oldExpiry,
     } as User;
     userRepository.findOneBy.mockResolvedValue(pendingUser);
-    emailService.sendOtpEmail.mockRejectedValue(new Error('SMTP unavailable'));
+    emailVerificationService.send.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    tokenService.issue.mockResolvedValue({
+      accessToken: 'signed-access-token',
+      expiresIn: 604_800,
+    });
 
-    await expect(
-      service.resendOtp(' STUDENT@Example.com '),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    const result = await service.register({
+      firstName: 'Student',
+      lastName: 'Example',
+      email: 'STUDENT@example.com',
+      password: 'Password1!',
+    });
 
-    expect(userRepository.findOneBy).toHaveBeenCalledWith({
+    expect(result.email).toBe('student@example.com');
+    expect(userRepository.save).not.toHaveBeenCalled();
+    expect(emailVerificationService.send).toHaveBeenCalledWith({
+      id: 'student-id',
       email: 'student@example.com',
     });
-    expect(pendingUser.otp).toBe('123456');
-    expect(pendingUser.otpExpiry).toBe(oldExpiry);
-    expect(userRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('logs and reports verification email delivery failures', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    userRepository.findOneBy.mockResolvedValue(null);
+    userRepository.save.mockImplementation((user) =>
+      Promise.resolve(user as User),
+    );
+    emailVerificationService.send.mockRejectedValue(
+      new Error('SMTP unavailable'),
+    );
+
+    await expect(
+      service.register({
+        firstName: 'Student',
+        lastName: 'Example',
+        email: 'student@example.com',
+        password: 'Password1!',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(tokenService.issue).not.toHaveBeenCalled();
   });
 
   it('creates the configured sample user with a normalized email and hashed password', async () => {

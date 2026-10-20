@@ -1,12 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
+import {
+  EmailVerificationService,
+  TokenService,
+} from '@nestjs/authentication';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { EmailService } from '../email/email.service';
 import { PersonalDetails } from '../application/entities/personal_details.entity';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
 import { User } from './entities/user.entity';
+import { AuthGuard } from '../auth/auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 
 describe('UserController', () => {
   let controller: UserController;
@@ -31,11 +35,19 @@ describe('UserController', () => {
           },
         },
         {
-          provide: JwtService,
+          provide: EmailVerificationService,
           useValue: {},
         },
         {
-          provide: EmailService,
+          provide: TokenService,
+          useValue: {},
+        },
+        {
+          provide: AuthGuard,
+          useValue: { canActivate: jest.fn(() => true) },
+        },
+        {
+          provide: RolesGuard,
           useValue: {},
         },
       ],
