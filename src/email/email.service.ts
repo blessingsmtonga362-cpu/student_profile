@@ -1,6 +1,11 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as nodemailer from 'nodemailer';
+import axios from 'axios';
 
 export interface EmailOptions {
   to: string;
@@ -9,65 +14,173 @@ export interface EmailOptions {
   text?: string;
 }
 
+type MailjetErrorDetail = {
+  ErrorCode?: unknown;
+  ErrorMessage?: unknown;
+  ErrorRelatedTo?: unknown;
+};
+
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function safeDiagnostic(value: unknown): unknown {
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return undefined;
+
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+    .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+    .replace(/\b(token|password|secret|authorization)=?[^\s&,;]*/gi, '$1=[redacted]')
+    .replace(/\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[redacted-token]')
+    .slice(0, 300);
+}
+
+function safeMailjetError(error: unknown): Record<string, unknown> {
+  const detail = recordOf(error) as MailjetErrorDetail | undefined;
+  if (!detail) return {};
+
+  const relatedTo = Array.isArray(detail.ErrorRelatedTo)
+    ? detail.ErrorRelatedTo.map(safeDiagnostic)
+    : safeDiagnostic(detail.ErrorRelatedTo);
+
+  return {
+    ...(detail.ErrorCode !== undefined
+      ? { ErrorCode: safeDiagnostic(detail.ErrorCode) }
+      : {}),
+    ...(detail.ErrorMessage !== undefined
+      ? { ErrorMessage: safeDiagnostic(detail.ErrorMessage) }
+      : {}),
+    ...(relatedTo !== undefined ? { ErrorRelatedTo: relatedTo } : {}),
+  };
+}
+
 @Injectable()
 export class EmailService {
-  private transporter: nodemailer.Transporter | null = null;
   private readonly logger = new Logger(EmailService.name);
+  private readonly apiKey: string;
+  private readonly secretKey: string;
+  private readonly fromEmail: string;
+  private readonly fromName: string;
 
   constructor(private configService: ConfigService) {
-    const smtpUser = this.configService.get('SMTP_USER');
-    const smtpPassword = this.configService.get('SMTP_PASSWORD');
-    
-    if (!smtpUser || !smtpPassword) {
-      this.logger.warn('Email credentials not configured. Email sending will be disabled.');
-      return;
-    }
-    
-    const smtpPort = Number(this.configService.get('SMTP_PORT', 587));
-    this.transporter = nodemailer.createTransport({
-      host: this.configService.get('SMTP_HOST', 'smtp.gmail.com'),
-      port: smtpPort,
-      secure: smtpPort === 465,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 30_000,
-      auth: {
-        user: smtpUser,
-        pass: smtpPassword,
-      },
-    });
-    
-    this.logger.log('Email service initialized');
+    this.apiKey = this.configService.getOrThrow<string>('MAILJET_API_KEY');
+    this.secretKey = this.configService.getOrThrow<string>('MAILJET_SECRET_KEY');
+    this.fromEmail = this.configService.getOrThrow<string>('MAIL_FROM_EMAIL');
+    this.fromName = this.configService.getOrThrow<string>('MAIL_FROM_NAME');
   }
 
   // Generic method to send any email
   async sendEmail(options: EmailOptions): Promise<{ success: boolean; messageId?: string }> {
-    if (!this.transporter) {
-      throw new ServiceUnavailableException(
-        'Email delivery is not configured. Please contact support.',
-      );
-    }
-
     try {
-      const mailOptions = {
-        from: `"Mthandizi Support" <${this.configService.get('SMTP_USER')}>`,
-        to: options.to,
-        subject: options.subject,
-        html: options.html,
-        text: options.text || this.stripHtml(options.html),
-      };
-
-      const info = await this.transporter.sendMail(mailOptions);
-      this.logger.log(`Email sent to ${options.to}, Subject: ${options.subject}, Message ID: ${info.messageId}`);
-      return { success: true, messageId: info.messageId };
-    } catch (error) {
-      this.logger.error(
-        `Failed to send email to ${options.to}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+      const response = await axios.post<{
+        Messages?: Array<{
+          Status?: string;
+          Errors?: MailjetErrorDetail[];
+          To?: Array<{ MessageID?: string | number }>;
+        }>;
+      }>(
+        'https://api.mailjet.com/v3.1/send',
+        {
+          Messages: [
+            {
+              From: { Email: this.fromEmail, Name: this.fromName },
+              To: [{ Email: options.to }],
+              Subject: options.subject,
+              HTMLPart: options.html,
+              TextPart: options.text || this.stripHtml(options.html),
+            },
+          ],
+        },
+        {
+          auth: { username: this.apiKey, password: this.secretKey },
+          timeout: 10_000,
+          headers: { 'Content-Type': 'application/json' },
+        },
       );
-      throw error;
+
+      const message = response.data.Messages?.[0];
+      if (message?.Status?.toLowerCase() !== 'success') {
+        this.logMailjetResponse(response.status, response.data);
+        throw new BadGatewayException('Mailjet rejected the email message.');
+      }
+
+      const messageId = message.To?.[0]?.MessageID;
+      return {
+        success: true,
+        ...(messageId !== undefined ? { messageId: String(messageId) } : {}),
+      };
+    } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
+
+      if (axios.isAxiosError(error)) {
+        if (error.response) {
+          this.logMailjetResponse(error.response.status, error.response.data);
+        } else {
+          const requestError = error as typeof error & {
+            syscall?: string;
+            hostname?: string;
+            port?: number;
+            errno?: number | string;
+          };
+          this.logger.error(
+            JSON.stringify({
+              event: 'Mailjet request failed without an HTTP response',
+              code: safeDiagnostic(error.code),
+              message: safeDiagnostic(error.message),
+              syscall: safeDiagnostic(requestError.syscall),
+              hostname: safeDiagnostic(requestError.hostname),
+              port: requestError.port,
+              errno: safeDiagnostic(requestError.errno),
+              requestCreated: Boolean(error.request),
+            }),
+          );
+        }
+
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          throw new ServiceUnavailableException(
+            'Email delivery is unavailable. Check the Mailjet credentials.',
+          );
+        }
+        if (error.response) {
+          throw new BadGatewayException(
+            'Mailjet could not accept the email message.',
+          );
+        }
+        throw new ServiceUnavailableException(
+          'Email delivery is temporarily unavailable.',
+        );
+      }
+
+      throw new ServiceUnavailableException(
+        'Email delivery failed. Please try again later.',
+      );
     }
+  }
+
+  private logMailjetResponse(statusCode: number, responseData: unknown): void {
+    const body = recordOf(responseData);
+    const messages = Array.isArray(body?.Messages) ? body.Messages : [];
+    const messageDiagnostics = messages.map((value) => {
+      const message = recordOf(value);
+      return {
+        status: safeDiagnostic(message?.Status),
+        errors: Array.isArray(message?.Errors)
+          ? message.Errors.map(safeMailjetError)
+          : [],
+      };
+    });
+
+    const diagnostic = {
+      event: 'Mailjet rejected an email request',
+      httpStatus: statusCode,
+      errorCode: safeDiagnostic(body?.ErrorCode),
+      errorMessage: safeDiagnostic(body?.ErrorMessage),
+      messages: messageDiagnostics,
+    };
+    this.logger.error(JSON.stringify(diagnostic));
   }
 
   async sendEmailVerification(
@@ -101,14 +214,8 @@ export class EmailService {
     });
   }
 
-  /** Send an application verification code and fail when SMTP is unavailable. */
+  /** Send an application verification code and fail when email delivery is unavailable. */
   async sendEmailOtp(to: string, otp: string, expiryMinutes: number): Promise<void> {
-    if (!this.transporter) {
-      throw new ServiceUnavailableException(
-        'Email delivery is not configured. Please contact support.',
-      );
-    }
-
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #1e3a5f; padding: 20px; text-align: center;">
