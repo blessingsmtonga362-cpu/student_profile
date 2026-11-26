@@ -97,7 +97,7 @@ function validateEnv(config: Record<string, string | undefined>) {
         autoLoadEntities: true,
         synchronize: configService.get<string>('DB_SYNC', 'true') === 'true',
         logging: configService.get<string>('DB_LOGGING', 'false') === 'true',
-        ssl: isProduction ? { rejectUnauthorized: false } : false, // Add SSL for Neon in production
+        ssl: { rejectUnauthorized: false }, // Add SSL for Neon in production
       }),
     }),
     AuthenticationModule.forRootAsync({
