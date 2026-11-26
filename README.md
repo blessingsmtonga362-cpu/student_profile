@@ -101,9 +101,10 @@ Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 
 Registration uses single-use email verification links. Set `FRONTEND_URL` to the
 frontend's public origin (for example, `https://your-frontend.example`) and
-`JWT_SECRET` to a unique secret of at least 32 bytes. Configure the SMTP
-variables in Render as well; registration will fail explicitly if email
-delivery is unavailable.
+`JWT_SECRET` to a unique secret of at least 32 bytes. Configure
+`MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAIL_FROM_EMAIL`, and `MAIL_FROM_NAME`
+in your local environment and Render; registration will fail explicitly if
+email delivery is unavailable.
 Production startup also requires explicit `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 values. The sample user is seeded only when all five `USER_*` values are set;
 leave all of them empty to disable that optional seed.
