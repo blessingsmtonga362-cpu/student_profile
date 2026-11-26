@@ -36,6 +36,10 @@ function validateEnv(config: Record<string, string | undefined>) {
     'DB_NAME',
     'JWT_SECRET',
     'FRONTEND_URL',
+    'MAILJET_API_KEY',
+    'MAILJET_SECRET_KEY',
+    'MAIL_FROM_EMAIL',
+    'MAIL_FROM_NAME',
     ...(isProduction ? ['ADMIN_EMAIL', 'ADMIN_PASSWORD'] : []),
   ] as const;
 
